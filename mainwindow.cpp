@@ -36,7 +36,7 @@ MainWindow::MainWindow(QWidget *parent) :
     initMember();
     setDockNestingEnabled(true);
     readSettingFile();
-    //initstyle();界面优化(未完善)
+    //initstyle(); // 界面优化(未完善)
     initMenuBar();
     initToolBar();
     initButtonsState();
@@ -110,13 +110,28 @@ void MainWindow::initMenuBar()
     QMenu *editMenu = menuBar->addMenu(tr("编辑"));
     QAction *settingAction = menuBar->addAction(tr("设置"));
     QAction *aboutAction = menuBar->addAction(tr("关于"));
-    // 二级菜单项：
-    editMenu->addAction(tr("撤销(ctrl+z)"));
-    editMenu->addSeparator();  // 添加分割线
-    editMenu->addAction(tr("回退(ctrl+y)"));
 
+    // 二级菜单项：
+
+    //添加撤销功能
+    QAction *undoAction=new QAction(tr("撤销"), this);
+    undoAction->setShortcut(QKeySequence::Undo);
+    undoAction->setIcon(QIcon(":/MDI-Image/undo.png"));
+    editMenu->addAction(undoAction);
+
+    editMenu->addSeparator();  // 添加分割线
+
+    //添加回撤功能
+    QAction *redoAction=new QAction(tr("回退"), this);
+    redoAction->setShortcut(QKeySequence::Redo);
+    redoAction->setIcon(QIcon(":/MDI-Image/redo.png"));
+    editMenu->addAction(redoAction);
+
+    //将各个按钮与对应的功能函数联系起来
     connect(settingAction,SIGNAL(triggered()),this,SLOT(settingSlot()),Qt::UniqueConnection);
     connect(aboutAction,SIGNAL(triggered()),this,SLOT(aboutSlot()),Qt::UniqueConnection);
+    connect(undoAction,&QAction::triggered,this,&MainWindow::undoSlot);
+    connect(redoAction,&QAction::triggered,this,&MainWindow::redoSlot);
 
 }
 //上侧的工具栏
@@ -183,14 +198,21 @@ void MainWindow::serialButtonSlot()
         initSerialDialog();
         networkButton->setDisabled(true);
         serialButton->setDisabled(true);
-    }else if(zhSerial->isHidden()){
+    }
+    else if(zhSerial->isHidden())
+    {
         zhSerial->show();
         serialButton->setDisabled(true);
-    }else{
-        if(zhSerial->isConnected()){
+    }
+    else
+    {
+        if(zhSerial->isConnected())
+        {
             zhSerial->hide();
             serialButton->setEnabled(true);
-        }else{
+        }
+        else
+        {
             zhSerial->close();
             delete zhSerial;
             zhSerial = NULL;
@@ -202,19 +224,27 @@ void MainWindow::serialButtonSlot()
 //网络
 void MainWindow::networkButtonSlot()
 {
-    if(NULL == zhNetWork){
+    if(NULL == zhNetWork)
+    {
         initNetWorkDialog();
         networkButton->setDisabled(true);
         serialButton->setDisabled(true);
-    }else if(zhNetWork->isHidden()){
+    }
+    else if(zhNetWork->isHidden())
+    {
         zhNetWork->show();
         networkButton->setDisabled(true);
-    }else{
+    }
+    else
+    {
 
-        if(zhNetWork->isConnect()){
+        if(zhNetWork->isConnect())
+        {
             zhNetWork->hide();
             networkButton->setEnabled(true);
-        }else{
+        }
+        else
+        {
             zhNetWork->close();
             delete zhNetWork;
             zhNetWork = NULL;
@@ -226,14 +256,19 @@ void MainWindow::networkButtonSlot()
 //舵机
 void MainWindow::servoDebugButtonSlot()
 {
-    if(NULL == zhServerDebug){
+    if(NULL == zhServerDebug)
+    {
         initServerDebug();
         servoDebugButton->setDisabled(true);
         downserveButton->setEnabled(true);
-    }else if(zhServerDebug->isHidden()){
+    }
+    else if(zhServerDebug->isHidden())
+    {
         zhServerDebug->show();
         servoDebugButton->setDisabled(true);
-    }else{
+    }
+    else
+    {
         zhServerDebug->hide();
         servoDebugButton->setEnabled(true);
     }
@@ -241,13 +276,18 @@ void MainWindow::servoDebugButtonSlot()
 //文件
 void MainWindow::downserveButtonSlot()
 {
-    if(NULL == zhArmManage){
+    if(NULL == zhArmManage)
+    {
         initArmManage();
         downserveButton->setDisabled(true);
-    }else if(zhArmManage->isHidden()){
+    }
+    else if(zhArmManage->isHidden())
+    {
         zhArmManage->show();
         downserveButton->setDisabled(true);
-    }else{
+    }
+    else
+    {
         zhArmManage->hide();
         downserveButton->setEnabled(true);
     }
@@ -255,12 +295,17 @@ void MainWindow::downserveButtonSlot()
 //日志
 void MainWindow::logrecordButtonSlot()
 {
-    if(NULL == zhLogDebug){
+    if(NULL == zhLogDebug)
+    {
         logrecordButton->setDisabled(true);
-    }else if(zhLogDebug->isHidden()){
+    }
+    else if(zhLogDebug->isHidden())
+    {
         zhLogDebug->show();
         logrecordButton->setDisabled(true);
-    }else{
+    }
+    else
+    {
         zhLogDebug->hide();
         logrecordButton->setEnabled(true);
     }
@@ -268,16 +313,39 @@ void MainWindow::logrecordButtonSlot()
 //设置
 void MainWindow::settingSlot()
 {
-    if(NULL == zhSetting){
+    if(NULL == zhSetting)
+    {
         initSetting();
     }
 }
 //关于
 void MainWindow::aboutSlot()
 {
-    if(NULL == zhabout){
+    if(NULL == zhabout)
+    {
         initAbout();
     }
+}
+
+//撤销
+void MainWindow::undoSlot()
+{
+    QMessageBox::information(this, "提示", "撤销功能正在开发中");
+    //if (zhKeyFrameWidget && zhKeyFrameWidget->isVisible())
+    //{
+        //zhKeyFrameWidget->undo();      // 关键帧编辑的撤销
+    //}
+    //else if (zhServerDebug && zhServerDebug->isVisible())
+    //{
+        //zhServerDebug->undo();         // 舵机调试的撤销
+    //}
+
+}
+
+//回撤
+void MainWindow::redoSlot()
+{
+    QMessageBox::information(this, "提示", "回撤功能正在开发中");
 }
 
 void MainWindow::setStateSlot(QString str)
