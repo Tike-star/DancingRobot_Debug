@@ -15,5 +15,7 @@
         <file>MDI-Image/up.png</file>
         <file>MDI-Image/upward.png</file>
         <file>MDI-Image/down.png</file>
+        <file>MDI-Image/undo.png</file>
+        <file>MDI-Image/redo.png</file>
     </qresource>
 </RCC>
