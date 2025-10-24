@@ -6,6 +6,7 @@
 
 #include <QDockWidget>
 #include <QVariantMap>
+#include <QUndoStack>
 class QTableWidget;
 class QTableWidgetItem;
 class QPushButton;
@@ -26,8 +27,13 @@ class KeyFrameWidget : public QDockWidget
 public:
     explicit KeyFrameWidget(QVariantMap param, QWidget *parent = 0);
     ~KeyFrameWidget();
-
+    friend class InsertKeyFrameCommand;
+    friend class RemoveKeyFrameCommand;
     void setParam(QVariantMap param);
+    void undo();
+    void redo();
+
+    QUndoStack* getUndoStack() { return undoStack; }
 
 signals:
     void getDownPosSignal();
@@ -75,6 +81,7 @@ private:
     uchar servoType;
     int orientation;
 
+    QUndoStack* undoStack;
     QTableWidget* sliderWidget;
     QTableWidget* keyFrameWidget;
     QPushButton* sliderReturnUp;

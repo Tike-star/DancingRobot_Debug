@@ -21,11 +21,119 @@
 #include <QMenu>
 #include <QCloseEvent>
 
+// InsertKeyFrameCommand: 保存插入前后的整个表格状态（每行/列为一个逗号分隔字符串）
+// undo() 恢复 prevState， redo() 恢复 nextState
+class InsertKeyFrameCommand : public QUndoCommand
+{
+public:
+    // prevState: 插入前的表格状态（QStringList 每个元素为一行或一列的逗号拼接字符串）
+    // nextState: 插入/修改后的表格状态
+    InsertKeyFrameCommand(KeyFrameWidget *widget, const QStringList &prevState, const QStringList &nextState)
+        : widget(widget), prevState(prevState), nextState(nextState)
+    {
+    }
+
+    void undo() override {
+        applyState(prevState);
+        widget->dataChanged();
+    }
+
+    void redo() override {
+        applyState(nextState);
+        widget->dataChanged();
+    }
+
+private:
+    KeyFrameWidget *widget;
+    QStringList prevState;
+    QStringList nextState;
+
+    // 辅助：将 QStringList 状态（每个字符串是逗号分隔的单元格文本）恢复到表格中
+    void applyState(const QStringList &state) {
+        if (!widget) return;
+        QTableWidget *tbl = widget->keyFrameWidget;
+        if (!tbl) return;
+
+        // 临时断开信号避免触发不必要的槽
+        tbl->blockSignals(true);
+
+        // 清空表格结构（保留列/行数的重建由 state 决定）
+        tbl->clear();
+
+        if (widget->orientation == Qt::Vertical) {
+            // state 的每个元素代表一行，逗号分隔各列文本
+            int rows = state.size();
+            int cols = 0;
+            for (const QString &r : state) {
+                QStringList cells = r.split(",", QString::SkipEmptyParts);
+                cols = qMax(cols, cells.size());
+            }
+            tbl->setRowCount(rows);
+            tbl->setColumnCount(cols);
+            for (int r = 0; r < rows; ++r) {
+                QStringList cells = state[r].split(",", QString::SkipEmptyParts);
+                for (int c = 0; c < cells.size(); ++c) {
+                    QTableWidgetItem *item = new QTableWidgetItem;
+                    item->setData(Qt::DisplayRole, cells.at(c).toInt());
+                    tbl->setItem(r, c, item);
+                }
+            }
+        } else { // Horizontal orientation
+            // state 的每个元素代表一列，逗号分隔各行文本
+            int cols = state.size();
+            int rows = 0;
+            for (const QString &cstr : state) {
+                QStringList cells = cstr.split(",", QString::SkipEmptyParts);
+                rows = qMax(rows, cells.size());
+            }
+            tbl->setRowCount(rows);
+            tbl->setColumnCount(cols);
+            for (int c = 0; c < cols; ++c) {
+                QStringList cells = state[c].split(",", QString::SkipEmptyParts);
+                for (int r = 0; r < cells.size(); ++r) {
+                    QTableWidgetItem *item = new QTableWidgetItem;
+                    item->setData(Qt::DisplayRole, cells.at(r).toInt());
+                    tbl->setItem(r, c, item);
+                }
+            }
+        }
+
+        tbl->blockSignals(false);
+    }
+};
+
+
+
+class RemoveKeyFrameCommand : public QUndoCommand{
+public:
+    RemoveKeyFrameCommand(KeyFrameWidget *widget, int row,QList<QString> rowData): widget(widget), row(row), rowData(rowData) {}
+
+    void undo() override{
+        widget->keyFrameWidget->insertRow(row);
+        for (int j = 0; j < rowData.size(); j++) {
+            QTableWidgetItem *item = new QTableWidgetItem(rowData[j]);
+            widget->keyFrameWidget->setItem(row, j, item);
+        }
+        widget->dataChanged();
+    }
+
+    void redo() override{
+        widget->keyFrameWidget->removeRow(row);
+        widget->dataChanged();
+    }
+
+private:
+    KeyFrameWidget *widget;
+    int row;
+    QList<QString> rowData;
+};
+
 KeyFrameWidget::KeyFrameWidget(QVariantMap param, QWidget *parent)
     : QDockWidget(parent), ui(new Ui::KeyFrameWidget), paramMap(param)
 {
     ui->setupUi(this);
     orientation = paramMap["tabDrc"].toInt();
+    undoStack = new QUndoStack(this);
 
     initSence();
     setWindowTitle("关键帧编辑器");
@@ -309,6 +417,16 @@ void KeyFrameWidget::onInsertButtonClicked()
     if(sliderVector.isEmpty()){
         return;
     }
+
+    QStringList currentState;
+    for (int i = 0; i < keyFrameWidget->rowCount(); i++) {
+        QString row;
+        for (int j = 0; j < keyFrameWidget->columnCount(); j++) {
+            row += keyFrameWidget->item(i, j)->text() + ",";
+        }
+        currentState << row;
+    }
+
     int i = 0;
     bool tag = false;
     if(Qt::Vertical == orientation){
@@ -365,6 +483,19 @@ void KeyFrameWidget::onInsertButtonClicked()
         }
     }
     dataChanged();
+
+    QStringList nextState;
+    for (int r = 0; r < keyFrameWidget->rowCount(); ++r) {
+        QString row;
+        for (int c = 0; c < keyFrameWidget->columnCount(); ++c) {
+            QTableWidgetItem *it = keyFrameWidget->item(r, c);
+            if (it) row += QString::number(it->data(Qt::DisplayRole).toInt()) + ",";
+            else row += "0,";
+        }
+        nextState << row;
+    }
+
+    undoStack->push(new InsertKeyFrameCommand(this, currentState, nextState));
 }
 
 void KeyFrameWidget::onSliderWidgetchanged()
@@ -419,15 +550,26 @@ void KeyFrameWidget::onCustomContextRequest_2(QPoint pos)
 
 void KeyFrameWidget::removeFrameSlot()
 {
-    if(keyFrameWidget->currentItem() == nullptr){
+    if(keyFrameWidget->currentItem() == nullptr)
+    {
         return;
-    }else{
-        if(Qt::Vertical == orientation){
-            keyFrameWidget->removeRow(keyFrameWidget->currentIndex().row());
-        }else if(Qt::Horizontal == orientation){
-            keyFrameWidget->removeColumn(keyFrameWidget->currentIndex().column());
-        }
     }
+
+    int row = keyFrameWidget->currentRow();
+    QList<QString> rowData;
+
+    for (int j = 0; j < keyFrameWidget->columnCount(); j++) {
+        rowData.append(keyFrameWidget->item(row, j)->text());
+    }
+
+    undoStack->push(new RemoveKeyFrameCommand(this, row, rowData));
+
+    if(Qt::Vertical == orientation){
+        keyFrameWidget->removeRow(keyFrameWidget->currentIndex().row());
+    }else if(Qt::Horizontal == orientation){
+        keyFrameWidget->removeColumn(keyFrameWidget->currentIndex().column());
+    }
+
     dataChanged();
 }
 
@@ -711,8 +853,21 @@ void KeyFrameWidget::initSence()
 
 }
 
+//新增撤回函数
+void KeyFrameWidget::undo(){
+    if(undoStack)
+        undoStack->undo();
+}
+
+//新增回撤函数
+void KeyFrameWidget::redo(){
+    if(undoStack)
+        undoStack->redo();
+}
+
 void KeyFrameWidget::closeEvent(QCloseEvent *event)
 {
     hide();
     event->ignore();
 }
+

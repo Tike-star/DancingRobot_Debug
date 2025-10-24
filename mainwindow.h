@@ -62,6 +62,8 @@ private slots:
     void logrecordButtonSlot();
     void settingSlot();
     void aboutSlot();
+    void undoSlot();
+    void redoSlot();
     void setStateSlot(QString str);
 
 private:

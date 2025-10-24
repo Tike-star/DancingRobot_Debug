@@ -330,11 +330,11 @@ void MainWindow::aboutSlot()
 //撤销
 void MainWindow::undoSlot()
 {
-    QMessageBox::information(this, "提示", "撤销功能正在开发中");
-    //if (zhKeyFrameWidget && zhKeyFrameWidget->isVisible())
-    //{
-        //zhKeyFrameWidget->undo();      // 关键帧编辑的撤销
-    //}
+    //QMessageBox::information(this, "提示", "撤销功能正在开发中");
+    if (zhKeyFrameWidget && zhKeyFrameWidget->isVisible())
+    {
+        zhKeyFrameWidget->undo();      // 关键帧编辑的撤销
+    }
     //else if (zhServerDebug && zhServerDebug->isVisible())
     //{
         //zhServerDebug->undo();         // 舵机调试的撤销
@@ -346,6 +346,10 @@ void MainWindow::undoSlot()
 void MainWindow::redoSlot()
 {
     QMessageBox::information(this, "提示", "回撤功能正在开发中");
+    if (zhKeyFrameWidget && zhKeyFrameWidget->isVisible())
+    {
+        zhKeyFrameWidget->redo();      // 关键帧编辑的撤销
+    }
 }
 
 void MainWindow::setStateSlot(QString str)
