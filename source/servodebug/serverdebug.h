@@ -9,6 +9,7 @@
 #include <vector>
 #include <QCloseEvent>
 #include <QVariantMap>
+#include <QUndoStack>
 
 using namespace std;
 
@@ -33,6 +34,7 @@ public:
     void closeEvent(QCloseEvent *event);
     void resizeEvent(QResizeEvent *event);
 
+    QUndoStack* getUndoStack() const {return  m_undoStack;}
 public slots:
     void refreshSlot(ACInfoMap info);
     void setServoTypeSlot(uchar type);
@@ -40,6 +42,8 @@ public slots:
     void saveFileSlot(QString abcsvName,QString abbinName);
     void saveKeyPoint(QString abfileName);
     void saveMiniAction(QString abfileName);
+    void undo();    //撤回函数类
+    void redo();    //回撤函数类
 
 private slots:
     void refreshInterpInfor();
@@ -47,6 +51,12 @@ private slots:
     void requestButtonSlot();
     void enableAllButtonSlot();
     void enableSomeButtonSlot();
+
+    void onSceneKeyFrameMove(int time,int newTime);
+    void onSceneKeyFrameModify(int servo,int time,int newData);
+    void onSceneKeyFrameDelete(int time);
+    void onSceneInsertKeyFrame(int time);
+
 
 signals:
     void requestInformation();
@@ -56,6 +66,11 @@ signals:
     void servoGotoSignal(QVector<ServoInfo> info);
     void zhSceneCreated(GraphScene* p);
     void closed();
+
+    void s_keyFrameMove(int time, int newTime);
+    void s_keyFrameModify(int servo, int time, int newData);
+    void s_keyFrameDelete(int time);
+    void s_insertKeyFrame(int time);
     
 private:
     void initScene();
@@ -73,6 +88,8 @@ private:
     quint8 timeSpace;
     int intSpace;
 
+    QUndoStack *m_undoStack;
+
     //scene tools--ui
     QGraphicsView* graphicsView;
     GraphScene* zhScene;
@@ -82,6 +99,12 @@ private:
     QWidget *mainWidget;
 
     Ui::ServerDebug *ui;
+
+    // 友元类，允许 Command 访问私有信号
+    friend class CmdKeyFrameMove;
+    friend class CmdKeyFrameModify;
+    friend class CmdKeyFrameDelete;
+    friend class CmdInsertKeyFrame;
 };
 
 #endif // SERVERDEBUG_H

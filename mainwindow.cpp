@@ -335,20 +335,24 @@ void MainWindow::undoSlot()
     {
         zhKeyFrameWidget->undo();      // 关键帧编辑的撤销
     }
-    //else if (zhServerDebug && zhServerDebug->isVisible())
-    //{
-        //zhServerDebug->undo();         // 舵机调试的撤销
-    //}
+    else if (zhServerDebug && zhServerDebug->isVisible())
+    {
+        zhServerDebug->undo();         // 舵机调试的撤销
+    }
 
 }
 
 //回撤
 void MainWindow::redoSlot()
 {
-    QMessageBox::information(this, "提示", "回撤功能正在开发中");
+    //QMessageBox::information(this, "提示", "回撤功能正在开发中");
     if (zhKeyFrameWidget && zhKeyFrameWidget->isVisible())
     {
-        zhKeyFrameWidget->redo();      // 关键帧编辑的撤销
+        zhKeyFrameWidget->redo();      // 关键帧编辑的回撤
+    }
+    else if (zhServerDebug && zhServerDebug->isVisible())
+    {
+        zhServerDebug->redo();        //舵机调试的撤销
     }
 }
 
@@ -640,10 +644,15 @@ void MainWindow::groupzhSceneSignals(GraphScene* p)
         QMessageBox::warning(this,QObject::tr("Wrong"),QObject::tr("KeyFrameWidget is NULL!"));
         return;
     }
-    connect(p,&GraphScene::insertKeyFrame,zhKeyFrameWidget,&KeyFrameWidget::ghpInsertSlot);
-    connect(p,&GraphScene::keyFrameDelete,zhKeyFrameWidget,&KeyFrameWidget::ghpRemoveSlot);
-    connect(p,&GraphScene::keyFrameModify,zhKeyFrameWidget,&KeyFrameWidget::ghpModifySlot);
-    connect(p,&GraphScene::keyFrameMove,zhKeyFrameWidget,&KeyFrameWidget::ghpMoveSlot);
+    //connect(p,&GraphScene::insertKeyFrame,zhKeyFrameWidget,&KeyFrameWidget::ghpInsertSlot);
+    //connect(p,&GraphScene::keyFrameDelete,zhKeyFrameWidget,&KeyFrameWidget::ghpRemoveSlot);
+    //connect(p,&GraphScene::keyFrameModify,zhKeyFrameWidget,&KeyFrameWidget::ghpModifySlot);
+    //connect(p,&GraphScene::keyFrameMove,zhKeyFrameWidget,&KeyFrameWidget::ghpMoveSlot);
+    connect(zhServerDebug, &ServerDebug::s_keyFrameMove, zhKeyFrameWidget, &KeyFrameWidget::ghpMoveSlot);
+    connect(zhServerDebug, &ServerDebug::s_keyFrameModify, zhKeyFrameWidget, &KeyFrameWidget::ghpModifySlot);
+    connect(zhServerDebug, &ServerDebug::s_insertKeyFrame, zhKeyFrameWidget, &KeyFrameWidget::ghpInsertSlot);
+    connect(zhServerDebug, &ServerDebug::s_keyFrameDelete, zhKeyFrameWidget, &KeyFrameWidget::ghpRemoveSlot);
+
     connect(p,&GraphScene::keyFrameSelected,zhKeyFrameWidget,&KeyFrameWidget::ghpSelected);
     connect(p,&GraphScene::keyFrameGoto,zhServerDebug,&ServerDebug::servoGoto);
     connect(p,&GraphScene::keyFrameLoad,zhKeyFrameWidget,&KeyFrameWidget::ghpRefreshSlot);

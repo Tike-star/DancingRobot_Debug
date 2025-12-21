@@ -12,6 +12,71 @@
 #include <QVariantMap>
 #include <QTextStream>
 #include <QDebug>
+#include <QUndoCommand>
+
+//移动关键帧命令
+class CmdKeyFrameMove : public QUndoCommand {
+public:
+    CmdKeyFrameMove(ServerDebug *p,int oldTime,int newTime):m_p(p),m_oldTime(oldTime),m_newTime(newTime){setText("Move KeyFrame");}
+    void redo() override {m_p->s_keyFrameMove(m_oldTime,m_newTime);}    //发送真正的移动信号
+    void undo() override {m_p->s_keyFrameMove(m_newTime,m_oldTime);}    //反向移动
+private:
+    ServerDebug *m_p;
+    int m_oldTime,m_newTime;
+};
+
+//修改关键帧数据命令
+class CmdKeyFrameModify : public QUndoCommand {
+public:
+    CmdKeyFrameModify(ServerDebug *p, int servo, int time, int oldVal, int newVal)
+        : m_p(p), m_servo(servo), m_time(time), m_oldVal(oldVal), m_newVal(newVal) {
+        setText("Modify KeyFrame");
+    }
+    void redo() override { m_p->s_keyFrameModify(m_servo, m_time, m_newVal); }
+    void undo() override { m_p->s_keyFrameModify(m_servo, m_time, m_oldVal); }
+private:
+    ServerDebug *m_p;
+    int m_servo, m_time, m_oldVal, m_newVal;
+};
+
+//插入关键帧命令
+class CmdInsertKeyFrame : public QUndoCommand {
+public:
+    CmdInsertKeyFrame(ServerDebug *p, int time) : m_p(p), m_time(time) {
+        setText("Insert KeyFrame");
+    }
+    void redo() override { m_p->s_insertKeyFrame(m_time); }
+    void undo() override { m_p->s_keyFrameDelete(m_time); } // 撤销插入就是删除
+private:
+    ServerDebug *m_p;
+    int m_time;
+};
+
+//删除关键帧命令
+class CmdKeyFrameDelete : public QUndoCommand {
+public:
+    CmdKeyFrameDelete(ServerDebug *p, int time, const QMap<int, int>& savedData)
+        : m_p(p), m_time(time), m_savedData(savedData) {
+        setText("Delete KeyFrame");
+    }
+    void redo() override { m_p->s_keyFrameDelete(m_time); }
+    void undo() override {
+        // 先插入帧
+        m_p->s_insertKeyFrame(m_time);
+        //  恢复每个舵机的数据
+        // 注意：由于信号可能是异步处理，这里假设KeyFrameWidget处理较快。
+        // 如果是严格的异步，可能需要更复杂的逻辑，但在该项目中通常是直接调用。
+        QMapIterator<int, int> i(m_savedData);
+        while (i.hasNext()) {
+            i.next();
+            m_p->s_keyFrameModify(i.key(), m_time, i.value());
+        }
+    }
+private:
+    ServerDebug *m_p;
+    int m_time;
+    QMap<int, int> m_savedData; // 保存 <ServoID, Position>
+};
 
 ServerDebug::ServerDebug(QVariantMap param, QWidget *parent) :
     QDockWidget(parent), paramMap(param), ui(new Ui::ServerDebug)
@@ -68,6 +133,53 @@ void ServerDebug::refreshSlot(ACInfoMap info)
             zhScene->setInterpFrameData(zhACInfoMap[i].id,&tempPoint);
         }
     }
+}
+
+void ServerDebug::undo() { m_undoStack->undo(); }
+void ServerDebug::redo() { m_undoStack->redo(); }
+
+void ServerDebug::onSceneKeyFrameMove(int time,int newTime)
+{
+    m_undoStack->push(new CmdKeyFrameMove(this,time,newTime));
+}
+
+void ServerDebug::onSceneKeyFrameModify(int servo, int time, int newData)
+{
+    // 需要从当前数据中获取旧值，用于撤销
+    int oldVal = newData;
+    // 查找旧值
+    if(zhACInfoMap.contains(servo)) {
+        for(const auto& pt : zhACInfoMap[servo].keyPoint) {
+            if(pt.x == time) {
+                oldVal = pt.y;
+                break;
+            }
+        }
+    }
+    // 只有值改变了才压入栈
+    if(oldVal != newData) {
+        m_undoStack->push(new CmdKeyFrameModify(this, servo, time, oldVal, newData));
+    }
+}
+
+void ServerDebug::onSceneInsertKeyFrame(int time)
+{
+    m_undoStack->push(new CmdInsertKeyFrame(this, time));
+}
+
+void ServerDebug::onSceneKeyFrameDelete(int time)
+{
+    // 删除前保存当前时间点的所有舵机数据
+    QMap<int, int> savedData;
+    for(int id : zhACInfoMap.keys()) {
+        for(const auto& pt : zhACInfoMap[id].keyPoint) {
+            if(pt.x == time) {
+                savedData.insert(id, (int)pt.y);
+                break;
+            }
+        }
+    }
+    m_undoStack->push(new CmdKeyFrameDelete(this, time, savedData));
 }
 
 void ServerDebug::refreshInterpInfor()
@@ -222,6 +334,11 @@ void ServerDebug::initGraphScene()
     graphicsView->setRenderHints(QPainter::Antialiasing | QPainter::SmoothPixmapTransform);
     graphicsView->setScene(zhScene);
     emit zhSceneCreated(zhScene);
+
+    connect(zhScene, &GraphScene::keyFrameMove, this, &ServerDebug::onSceneKeyFrameMove);
+    connect(zhScene, &GraphScene::keyFrameModify, this, &ServerDebug::onSceneKeyFrameModify);
+    connect(zhScene, &GraphScene::insertKeyFrame, this, &ServerDebug::onSceneInsertKeyFrame);
+    connect(zhScene, &GraphScene::keyFrameDelete, this, &ServerDebug::onSceneKeyFrameDelete);
 }
 
 void ServerDebug::requestButtonSlot()
